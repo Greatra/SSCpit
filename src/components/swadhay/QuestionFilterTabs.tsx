@@ -1,8 +1,8 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { motion } from 'motion/react';
 import { useStudyStore, type CategoryFilter, type StudyMode } from '../../stores/useStudyStore';
 import type { Chapter } from '../../data/chaptersData';
-import { BookOpen, Brain, EyeOff, Star } from 'lucide-react';
+import { BookOpen, Brain, EyeOff, Star, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface QuestionFilterTabsProps {
   chapter: Chapter;
@@ -38,15 +38,56 @@ export const QuestionFilterTabs: React.FC<QuestionFilterTabsProps> = ({ chapter 
   } = useStudyStore();
 
   const tablistRef = useRef<HTMLDivElement>(null);
+  const hasMountedRef = useRef(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const checkScroll = useCallback(() => {
+    const el = tablistRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
+  }, []);
 
   useEffect(() => {
-    if (tablistRef.current) {
-      const activeEl = tablistRef.current.querySelector<HTMLElement>(`[data-filter-tab="${activeCategoryFilter}"]`);
-      if (activeEl) {
-        activeEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-      }
+    checkScroll();
+    const el = tablistRef.current;
+    window.addEventListener('resize', checkScroll);
+    let observer: ResizeObserver | undefined;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(checkScroll);
+      observer.observe(el);
+    }
+    return () => {
+      window.removeEventListener('resize', checkScroll);
+      observer?.disconnect();
+    };
+  }, [checkScroll, chapter.id]);
+
+  // Keep active filter tab visible horizontally without hijacking vertical page scroll on mount
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    const container = tablistRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>(`[data-filter-tab="${activeCategoryFilter}"]`);
+    if (!activeEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const elRect = activeEl.getBoundingClientRect();
+    if (elRect.left < containerRect.left) {
+      container.scrollBy({ left: elRect.left - containerRect.left - 8, behavior: 'smooth' });
+    } else if (elRect.right > containerRect.right) {
+      container.scrollBy({ left: elRect.right - containerRect.right + 8, behavior: 'smooth' });
     }
   }, [activeCategoryFilter]);
+
+  const scrollFiltersBy = (offset: number) => {
+    if (!tablistRef.current) return;
+    tablistRef.current.scrollBy({ left: offset, behavior: 'smooth' });
+    setTimeout(checkScroll, 280);
+  };
 
   const getCountForFilter = (filter: CategoryFilter): number => {
     if (filter === 'all') return chapter.questions.length;
@@ -62,75 +103,120 @@ export const QuestionFilterTabs: React.FC<QuestionFilterTabsProps> = ({ chapter 
     { id: 'cloze', keyShortcut: '3', labelMarathi: 'सराव', icon: <EyeOff size={12} /> },
   ];
 
+  const isOverflowing = canScrollLeft || canScrollRight;
+  const edgeMask =
+    canScrollLeft && canScrollRight
+      ? '[mask-image:linear-gradient(to_right,transparent,black_20px,black_calc(100%-20px),transparent)]'
+      : canScrollLeft
+      ? '[mask-image:linear-gradient(to_right,transparent,black_20px)]'
+      : canScrollRight
+      ? '[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]'
+      : '';
+
   return (
     <div
       aria-label="Swadhay Sticky Archival Command Bar"
-      className="sticky top-16 z-30 w-full bg-[var(--color-canvas)]/95 backdrop-blur-md border-y border-[var(--color-hairline)] px-2 sm:px-4 py-2 my-5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4"
+      className="sticky top-[103px] md:top-[67px] z-30 w-full bg-[var(--color-canvas)]/95 backdrop-blur-md border-y border-[var(--color-hairline)] px-2 sm:px-4 py-2 my-5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-3"
     >
-      {/* Left Zone: Question Category Filters with parchment fade mask */}
-      <div
-        ref={tablistRef}
-        role="tablist"
-        aria-label="Question Category Filters"
-        className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none pb-1 md:pb-0 flex-1 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]"
-      >
-        {filterOptions.map((opt) => {
-          const count = getCountForFilter(opt.id);
-          const isActive = activeCategoryFilter === opt.id;
-          const isDisabled = count === 0 && opt.id !== 'all' && opt.id !== 'revision';
+      {/* Left Zone: Question Category Filters with overflow arrows and conditional edge fades */}
+      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        {isOverflowing && (
+          <button
+            type="button"
+            onClick={() => scrollFiltersBy(-220)}
+            disabled={!canScrollLeft}
+            aria-label="Scroll filters left"
+            className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+              canScrollLeft
+                ? 'bg-[var(--color-surface-card)] border-[var(--color-hairline)] text-[var(--color-ink)] hover:border-[var(--color-accent-copper)]'
+                : 'bg-transparent border-[var(--color-hairline-soft)] text-[var(--color-muted-soft)] opacity-40 cursor-not-allowed'
+            }`}
+          >
+            <ChevronLeft size={13} />
+          </button>
+        )}
 
-          return (
-            <motion.button
-              key={opt.id}
-              role="tab"
-              data-filter-tab={opt.id}
-              aria-selected={isActive}
-              disabled={isDisabled}
-              onClick={() => setActiveCategoryFilter(opt.id)}
-              whileHover={isDisabled ? undefined : { y: -1 }}
-              whileTap={isDisabled ? undefined : { scale: 0.97 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-              className={`relative flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer shrink-0 transition-colors ${
-                isActive
-                  ? 'bg-[var(--color-surface-card)] text-[var(--color-ink)] font-bold'
-                  : isDisabled
-                  ? 'bg-[var(--color-canvas)] border-[var(--color-hairline-soft)] text-[var(--color-muted-soft)] opacity-40 cursor-not-allowed'
-                  : 'bg-[var(--color-canvas-parchment)] border-[var(--color-hairline)] text-[var(--color-body)] hover:border-[var(--color-hairline-soft)] hover:text-[var(--color-ink)]'
-              }`}
-              style={{
-                boxShadow: 'none',
-                borderColor: isActive ? opt.colorVar : undefined,
-              }}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="activeQuestionCategoryPill"
-                  className="absolute inset-0 rounded-full border-2 pointer-events-none"
-                  style={{ borderColor: opt.colorVar, boxShadow: 'none' }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                />
-              )}
-              {opt.isSpecial ? (
-                <Star size={11} className={count > 0 ? 'text-[var(--color-accent-amber)] fill-[var(--color-accent-amber)]' : 'text-[var(--color-muted)]'} />
-              ) : (
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: opt.colorVar }}
-                />
-              )}
-              <span className="tracking-normal font-medium">{opt.labelEnglish}</span>
-              <span
-                className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+        <div
+          ref={tablistRef}
+          onScroll={checkScroll}
+          role="tablist"
+          aria-label="Question Category Filters"
+          className={`flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none pb-1 md:pb-0 min-w-0 flex-1 ${edgeMask}`}
+        >
+          {filterOptions.map((opt) => {
+            const count = getCountForFilter(opt.id);
+            const isActive = activeCategoryFilter === opt.id;
+            const isDisabled = count === 0 && opt.id !== 'all' && opt.id !== 'revision';
+
+            return (
+              <motion.button
+                key={opt.id}
+                role="tab"
+                data-filter-tab={opt.id}
+                aria-selected={isActive}
+                disabled={isDisabled}
+                onClick={() => setActiveCategoryFilter(opt.id)}
+                whileHover={isDisabled ? undefined : { y: -1 }}
+                whileTap={isDisabled ? undefined : { scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+                className={`relative flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer shrink-0 transition-colors ${
                   isActive
-                    ? 'bg-[var(--color-ink)] text-white'
-                    : 'bg-[var(--color-canvas)] text-[var(--color-muted)]'
+                    ? 'bg-[var(--color-surface-card)] text-[var(--color-ink)] font-bold'
+                    : isDisabled
+                    ? 'bg-[var(--color-canvas)] border-[var(--color-hairline-soft)] text-[var(--color-muted-soft)] opacity-40 cursor-not-allowed'
+                    : 'bg-[var(--color-canvas-parchment)] border-[var(--color-hairline)] text-[var(--color-body)] hover:border-[var(--color-hairline-soft)] hover:text-[var(--color-ink)]'
                 }`}
+                style={{
+                  boxShadow: 'none',
+                  borderColor: isActive ? opt.colorVar : undefined,
+                }}
               >
-                {count}
-              </span>
-            </motion.button>
-          );
-        })}
+                {isActive && (
+                  <motion.div
+                    layoutId="activeQuestionCategoryPill"
+                    className="absolute inset-0 rounded-full border-2 pointer-events-none"
+                    style={{ borderColor: opt.colorVar, boxShadow: 'none' }}
+                    transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+                  />
+                )}
+                {opt.isSpecial ? (
+                  <Star size={11} className={count > 0 ? 'text-[var(--color-accent-amber)] fill-[var(--color-accent-amber)]' : 'text-[var(--color-muted)]'} />
+                ) : (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: opt.colorVar }}
+                  />
+                )}
+                <span className="tracking-normal font-medium">{opt.labelEnglish}</span>
+                <span
+                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
+                    isActive
+                      ? 'bg-[var(--color-ink)] text-[var(--color-canvas)]'
+                      : 'bg-[var(--color-canvas)] text-[var(--color-muted)]'
+                  }`}
+                >
+                  {count}
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        {isOverflowing && (
+          <button
+            type="button"
+            onClick={() => scrollFiltersBy(220)}
+            disabled={!canScrollRight}
+            aria-label="Scroll filters right"
+            className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+              canScrollRight
+                ? 'bg-[var(--color-surface-card)] border-[var(--color-hairline)] text-[var(--color-ink)] hover:border-[var(--color-accent-copper)]'
+                : 'bg-transparent border-[var(--color-hairline-soft)] text-[var(--color-muted-soft)] opacity-40 cursor-not-allowed'
+            }`}
+          >
+            <ChevronRight size={13} />
+          </button>
+        )}
       </div>
 
       {/* Right Zone: 3-Mode Cognitive Switcher with Keyboard Badges */}
