@@ -137,15 +137,17 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
       return {
         hook: parts[0].trim(),
         explanation: parts.slice(1).join(':').trim(),
+        hasExplicitHook: true,
       };
     }
     const words = rawPoint.split(/\s+/);
     if (words.length <= 4) {
-      return { hook: `मुद्दा क्र. ${ptIdx + 1}`, explanation: rawPoint };
+      return { hook: `मुद्दा क्र. ${ptIdx + 1}`, explanation: rawPoint, hasExplicitHook: true };
     }
     return {
       hook: words.slice(0, 3).join(' '),
       explanation: words.slice(3).join(' '),
+      hasExplicitHook: false,
     };
   };
 
@@ -222,9 +224,9 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
             onToggle();
           }
         }}
-        className="p-5 md:p-6 flex items-start justify-between gap-4 cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] focus-visible:outline-offset-2 rounded-xl transition-colors"
+        className="p-4 sm:p-5 md:p-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] focus-visible:outline-offset-2 rounded-xl transition-colors"
       >
-        <div className="flex items-start gap-3.5 flex-1">
+        <div className="flex items-start gap-3 sm:gap-3.5 flex-1 min-w-0 w-full">
           {/* Completion Checkbox */}
           <button
             type="button"
@@ -239,7 +241,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
             )}
           </button>
 
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             {/* Meta tags: Question number, type badge, marks, revision star */}
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="font-mono text-xs font-bold uppercase tracking-[1.5px] text-[var(--color-muted)]">
@@ -261,7 +263,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
 
             {/* Question Text in Marathi */}
             <h3
-              className={`text-lg md:text-xl font-semibold leading-snug tracking-normal ${
+              className={`text-base sm:text-lg md:text-xl font-semibold leading-snug tracking-normal break-words ${
                 completed ? 'line-through text-[var(--color-muted)]' : 'text-[var(--color-ink)]'
               }`}
             >
@@ -271,7 +273,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
         </div>
 
         {/* Right Action Icons */}
-        <div className="flex items-center gap-1.5 shrink-0 ml-2">
+        <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto sm:ml-2 pt-2.5 sm:pt-0 border-t border-[var(--color-hairline-soft)] sm:border-t-0">
           {/* Revision Deck Star Toggle */}
           <motion.button
             whileHover={{ y: -1.5, scale: 1.05 }}
@@ -550,7 +552,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
                         className="space-y-3"
                       >
                         {corePoints.map((rawPoint, ptIdx) => {
-                          const { hook, explanation } = parsePoint(rawPoint, ptIdx);
+                          const { hook, explanation, hasExplicitHook } = parsePoint(rawPoint, ptIdx);
                           return (
                             <motion.li
                               key={ptIdx}
@@ -562,7 +564,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
                               </span>
                               <div className="flex-1 text-[17px] leading-[1.65] tracking-normal text-[var(--color-body)]">
                                 <strong className="text-[var(--color-ink)] font-bold mr-1">
-                                  {hook}:
+                                  {hasExplicitHook ? `${hook}:` : hook}
                                 </strong>
                                 <span>{explanation}</span>
                               </div>
@@ -589,7 +591,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
                         </div>
 
                         {corePoints.map((rawPoint, ptIdx) => {
-                          const { hook, explanation } = parsePoint(rawPoint, ptIdx);
+                          const { hook, explanation, hasExplicitHook } = parsePoint(rawPoint, ptIdx);
                           const nodeId = `${question.id}-pt-${ptIdx}`;
                           const isRevealed = revealedRecallNodes.has(nodeId);
 
@@ -609,7 +611,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
                                     {ptIdx + 1}
                                   </span>
                                   <span className="text-[17px] font-bold text-[var(--color-ink)]">
-                                    {hook}
+                                    {hasExplicitHook ? hook : hook.replace(/[,;।.]$/, '')}
                                   </span>
                                 </div>
                                 <span className="text-xs font-bold text-[var(--color-primary)] flex items-center gap-1">
@@ -651,7 +653,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
                         </div>
 
                         {corePoints.map((rawPoint, ptIdx) => {
-                          const { hook, explanation } = parsePoint(rawPoint, ptIdx);
+                          const { hook, explanation, hasExplicitHook } = parsePoint(rawPoint, ptIdx);
                           const tokens = explanation.split(HISTORICAL_KEYWORDS_REGEX);
 
                           return (
@@ -664,7 +666,7 @@ export const QuestionAccordion: React.FC<QuestionAccordionProps> = ({
                               </span>
                               <div className="flex-1 text-[17px] leading-[1.85] text-[var(--color-body)]">
                                 <strong className="text-[var(--color-ink)] font-bold mr-1">
-                                  {hook}:
+                                  {hasExplicitHook ? `${hook}:` : hook}
                                 </strong>
                                 {tokens.map((token, tIdx) => {
                                   const isKeyword = HISTORICAL_KEYWORDS_REGEX.test(token);
